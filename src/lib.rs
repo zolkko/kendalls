@@ -99,12 +99,9 @@ where
         }
     });
 
-    let mut v1_part_1 = 0usize;
-    let mut v2_part_1 = 0isize;
-
     let mut tied_x_pairs = 0usize;
     let mut tied_xy_pairs = 0usize;
-    let mut vt = 0usize;
+    let mut tied_x_triples = 0;
     let mut consecutive_x_ties = 1usize;
     let mut consecutive_xy_ties = 1usize;
 
@@ -120,29 +117,17 @@ where
                 consecutive_xy_ties = 1;
             }
         } else {
-            update_x_group(
-                &mut vt,
-                &mut tied_x_pairs,
-                &mut tied_xy_pairs,
-                &mut v1_part_1,
-                &mut v2_part_1,
-                consecutive_x_ties,
-                consecutive_xy_ties,
-            );
+            tied_x_pairs += sum(consecutive_x_ties - 1);
+            tied_x_triples += ordered_triples(consecutive_x_ties);
+            tied_xy_pairs += sum(consecutive_xy_ties - 1);
             consecutive_x_ties = 1;
             consecutive_xy_ties = 1;
         }
     }
 
-    update_x_group(
-        &mut vt,
-        &mut tied_x_pairs,
-        &mut tied_xy_pairs,
-        &mut v1_part_1,
-        &mut v2_part_1,
-        consecutive_x_ties,
-        consecutive_xy_ties,
-    );
+    tied_x_pairs += sum(consecutive_x_ties - 1);
+    tied_x_triples += ordered_triples(consecutive_x_ties);
+    tied_xy_pairs += sum(consecutive_xy_ties - 1);
 
     let mut swaps = 0usize;
     let mut pairs_dest: Vec<(T, T)> = vec![(Default::default(), Default::default()); n];
@@ -189,11 +174,9 @@ where
         segment_size <<= 1;
     }
 
-    let mut v1_part_2 = 0usize;
-    let mut v2_part_2 = 0isize;
     let mut tied_y_pairs = 0usize;
     let mut consecutive_y_ties = 1usize;
-    let mut vu = 0usize;
+    let mut tied_y_triples = 0;
 
     for j in 1..n {
         let prev = &pairs[j - 1];
@@ -201,28 +184,14 @@ where
         if curr.1 == prev.1 {
             consecutive_y_ties += 1;
         } else {
-            update_y_group(
-                &mut vu,
-                &mut tied_y_pairs,
-                &mut v1_part_2,
-                &mut v2_part_2,
-                consecutive_y_ties,
-            );
+            tied_y_pairs += sum(consecutive_y_ties - 1);
+            tied_y_triples += ordered_triples(consecutive_y_ties);
             consecutive_y_ties = 1;
         }
     }
 
-    update_y_group(
-        &mut vu,
-        &mut tied_y_pairs,
-        &mut v1_part_2,
-        &mut v2_part_2,
-        consecutive_y_ties,
-    );
-
-    // Generates T1 and T2 for significance
-    let v1 = (v1_part_1 * v1_part_2) as f64;
-    let v2 = (v2_part_1 * v2_part_2) as f64;
+    tied_y_pairs += sum(consecutive_y_ties - 1);
+    tied_y_triples += ordered_triples(consecutive_y_ties);
 
     // Prevents overflow on subtraction
     let num_pairs_f: f64 = ((n * (n - 1)) as f64) / 2.0; // sum(n - 1).as_();
@@ -243,16 +212,14 @@ where
 
     let tau_b = concordant_minus_discordant / non_tied_pairs_multiplied.sqrt();
 
-    // Significance
-    let v0 = (n * (n - 1)) * (2 * n + 5);
-    let n_f = n as f64;
-
-    let v0_isize = v0 as isize;
-    let vt_isize = vt as isize;
-    let vu_isize = vu as isize;
-    let var_s = (v0_isize - vt_isize - vu_isize) as f64 / 18.0
-        + v1 / (2.0 * n_f * (n_f - 1.0))
-        + v2 / (9.0 * n_f * (n_f - 1.0) * (n_f - 2.0));
+    // Factor the tie-corrected variance of S into pair and triple terms.
+    // For a tie group of size t, t(t-1)(2t+5) = 9t(t-1) + 2t(t-1)(t-2).
+    // This avoids both integer products of cubic counts and cancellation
+    // between large corrections when most observations are tied.
+    let triples = ordered_triples(n);
+    let var_s = non_tied_pairs_multiplied / num_pairs_f
+        + (triples - tied_x_triples) as f64 * (triples - tied_y_triples) as f64
+            / (9.0 * triples as f64);
 
     let s = tau_b * non_tied_pairs_multiplied.sqrt();
     let z = s / var_s.sqrt();
@@ -266,41 +233,9 @@ fn sum(n: usize) -> usize {
     n * (n + 1_usize) / 2_usize
 }
 
-/// Updated vt, v1_part_1, v2_part_1, tied_x_pairs, tied_xy_pairs variables with current tied group in X
-fn update_x_group(
-    vt: &mut usize,
-    tied_x_pairs: &mut usize,
-    tied_xy_pairs: &mut usize,
-    v1_part_1: &mut usize,
-    v2_part_1: &mut isize,
-    consecutive_x_ties: usize,
-    consecutive_xy_ties: usize,
-) {
-    *vt += consecutive_x_ties * (consecutive_x_ties - 1) * (2 * consecutive_x_ties + 5);
-    *v1_part_1 += consecutive_x_ties * (consecutive_x_ties - 1);
-
-    let consecutive_x_ties_i = consecutive_x_ties as isize;
-    *v2_part_1 += consecutive_x_ties_i * (consecutive_x_ties_i - 1) * (consecutive_x_ties_i - 2);
-
-    *tied_x_pairs += sum(consecutive_x_ties - 1);
-    *tied_xy_pairs += sum(consecutive_xy_ties - 1);
-}
-
-/// Updated vu, tied_y_pairs, v1_part_2 and v2_part_2 variables with current tied group in Y
-fn update_y_group(
-    vu: &mut usize,
-    tied_y_pairs: &mut usize,
-    v1_part_2: &mut usize,
-    v2_part_2: &mut isize,
-    consecutive_y_ties: usize,
-) {
-    *vu += consecutive_y_ties * (consecutive_y_ties - 1) * (2 * consecutive_y_ties + 5);
-    *v1_part_2 += consecutive_y_ties * (consecutive_y_ties - 1);
-
-    let consecutive_y_ties_i = consecutive_y_ties as isize;
-    *v2_part_2 += consecutive_y_ties_i * (consecutive_y_ties_i - 1) * (consecutive_y_ties_i - 2);
-
-    *tied_y_pairs += sum(consecutive_y_ties - 1);
+fn ordered_triples(n: usize) -> i128 {
+    let n = n as i128;
+    n * (n - 1) * (n - 2)
 }
 
 #[cfg(test)]
@@ -343,6 +278,15 @@ mod tests {
         let (tau_b, z) = tau_b_with_comparator(&x[..], &y[..], comparator).unwrap();
         assert_approx_eq!(f64, tau_b, -0.4714045207910316);
         assert_approx_eq!(f64, z, -1.0742, epsilon = 0.0001);
+    }
+
+    #[test]
+    fn large_tied_samples() {
+        let x: Vec<_> = (0..4000).map(|i| i % 2).collect();
+        let (tau, z) = tau_b(&x, &x).unwrap();
+        assert_eq!(tau, 1.0);
+        // For identical binary samples the tie-corrected variance gives z² = n - 1.
+        assert_approx_eq!(f64, z, 3999_f64.sqrt(), epsilon = 1e-10);
     }
 
     #[test]

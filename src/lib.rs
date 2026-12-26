@@ -68,7 +68,8 @@ where
 }
 
 /// The same as `tau_b` but also allow to specify custom comparator for numbers for
-/// which [Ord] trait is not defined.
+/// which [Ord] trait is not defined. The comparator determines both the
+/// ordering and which values are tied in each sample.
 #[allow(clippy::many_single_char_names)]
 pub fn tau_b_with_comparator<T, F>(x: &[T], y: &[T], mut comparator: F) -> Result<(f64, f64), Error>
 where
@@ -111,9 +112,9 @@ where
     for i in 1..n {
         let prev = &pairs[i - 1];
         let curr = &pairs[i];
-        if curr.0 == prev.0 {
+        if comparator(&curr.0, &prev.0) == Ordering::Equal {
             consecutive_x_ties += 1;
-            if curr.1 == prev.1 {
+            if comparator(&curr.1, &prev.1) == Ordering::Equal {
                 consecutive_xy_ties += 1;
             } else {
                 tied_xy_pairs += sum(consecutive_xy_ties - 1);
@@ -160,7 +161,7 @@ where
                 let a = &pairs[i].1;
                 let b = &pairs[j].1;
 
-                if a.partial_cmp(b).unwrap_or(Ordering::Greater) == Ordering::Greater {
+                if comparator(a, b) == Ordering::Greater {
                     pairs_dest[copy_location] = pairs[j].clone();
                     j += 1;
                     swaps += i_end - i;
@@ -198,7 +199,7 @@ where
     for j in 1..n {
         let prev = &pairs[j - 1];
         let curr = &pairs[j];
-        if curr.1 == prev.1 {
+        if comparator(&curr.1, &prev.1) == Ordering::Equal {
             consecutive_y_ties += 1;
         } else {
             update_y_group(
@@ -357,6 +358,27 @@ mod tests {
         let (tau_b, z) = tau_b(&[1, 2, 3], &[5, 4, 3]).unwrap();
         assert_eq!(tau_b, -1.0);
         assert_approx_eq!(f64, z, -1.5666989036012806);
+    }
+
+    #[test]
+    fn comparator_reverses_both_ranks() {
+        let x = [1, 2, 3, 4];
+        let y = [2, 3, 1, 4];
+        assert_eq!(
+            tau_b_with_comparator(&x, &y, |a, b| b.cmp(a)),
+            tau_b(&x, &y)
+        );
+    }
+
+    #[test]
+    fn comparator_defines_ties_in_both_samples() {
+        let x = [11, 12, 20, 31, 32, 42];
+        let y = [12, 11, 21, 20, 32, 31];
+        let by_decade = |a: &i32, b: &i32| (a / 10).cmp(&(b / 10));
+        assert_eq!(
+            tau_b_with_comparator(&x, &y, by_decade),
+            tau_b(&x.map(|v| v / 10), &y.map(|v| v / 10))
+        );
     }
 
     #[test]
